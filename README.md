@@ -14,8 +14,9 @@ prompt ──▶ parser ──▶ BuildSpec ──▶ composer ──▶ parts +
 
 - **No LLM, no server.** A deterministic parser reads the prompt into a structured
   `BuildSpec`; a template composer assembles proven build modules (crop fields, 7-high
-  concrete walls, piston gates, drill moats, suspension crusher traps, trucks). The whole
-  app is static — generation runs in the browser.
+  walls, gates, drill kill-funnels, suspension crusher traps, trucks), scaled to a
+  progression tier so starter builds only use starter parts. The whole app is static —
+  generation runs in the browser.
 - **Game knowledge lives in [lib/modules.ts](lib/modules.ts)** — wall heights, raid-level
   thresholds (Farmbots at 9–10), the NOR/NOR/OR crusher wiring, fire-safe materials.
 - **Rendering** is react-three-fiber; parts are merged cuboids so scenes stay tiny.

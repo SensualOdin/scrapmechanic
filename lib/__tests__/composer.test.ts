@@ -14,10 +14,31 @@ describe('compose', () => {
   });
 
   it('defended builds have walls at least 7 high', () => {
+    for (const prompt of ['farm with defenses', 'small starter base']) {
+      const build = compose(parsePrompt(prompt));
+      const walls = build.parts.filter(
+        (p) => (p.catalogId === 'concrete' || p.catalogId === 'wood') && p.pos[1] === 0 && p.size[1] >= 5,
+      );
+      expect(walls.length, prompt).toBeGreaterThan(0);
+      expect(Math.max(...walls.map((w) => w.size[1]))).toBeGreaterThanOrEqual(MIN_WALL_HEIGHT);
+    }
+  });
+
+  it('starter builds stay cheap: wood walls, no drills/pistons/crushers', () => {
+    const spec = parsePrompt('small starter base');
+    expect(spec.raidLevel).toBeLessThanOrEqual(3);
+    const build = compose(spec);
+    for (const banned of ['drill', 'piston', 'suspension', 'sensor', 'logic', 'timer', 'concrete']) {
+      expect(build.parts.some((p) => p.catalogId === banned), banned).toBe(false);
+    }
+    expect(build.parts.some((p) => p.catalogId === 'wood')).toBe(true);
+  });
+
+  it('mid-tier defense uses a small gate funnel, not a full drill ring', () => {
     const build = compose(parsePrompt('farm with defenses'));
-    const walls = build.parts.filter((p) => p.catalogId === 'concrete' && p.pos[1] === 0);
-    expect(walls.length).toBeGreaterThan(0);
-    for (const w of walls) expect(w.size[1]).toBeGreaterThanOrEqual(MIN_WALL_HEIGHT);
+    const drills = build.parts.filter((p) => p.catalogId === 'drill');
+    expect(drills.length).toBeGreaterThan(0);
+    expect(drills.length).toBeLessThanOrEqual(12);
   });
 
   it('includes crusher trap and wiring only at raid level 7+', () => {

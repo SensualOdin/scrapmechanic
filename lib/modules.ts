@@ -10,6 +10,14 @@ const part = (
 /** Community-proven minimum wall height against Totebots/Haybots. */
 export const MIN_WALL_HEIGHT = 7;
 
+/**
+ * Progression tier — keeps designs achievable for where the player actually is.
+ * 1 = starter (raid level ≤3), 2 = established (4–6), 3 = endgame (7+).
+ */
+export function tierFor(raidLevel: number): 1 | 2 | 3 {
+  return raidLevel <= 3 ? 1 : raidLevel <= 6 ? 2 : 3;
+}
+
 export interface FieldLayout {
   rows: number;
   cols: number;
@@ -87,57 +95,80 @@ export function wallLayout(interiorW: number, interiorD: number, raidLevel: numb
 
 const GATE_WIDTH = 4;
 
-/** Concrete perimeter wall with a gate opening centered on the south side. */
-export function perimeterWall(layout: WallLayout, withGate: boolean): ModuleOutput {
+export type WallMaterial = 'wood' | 'concrete';
+export type GateStyle = 'swing' | 'piston';
+
+/** Perimeter wall with a gate opening centered on the south side. */
+export function perimeterWall(
+  layout: WallLayout,
+  withGate: boolean,
+  material: WallMaterial,
+  gateStyle: GateStyle,
+): ModuleOutput {
   const { x0, z0, w, d, height, thickness } = layout;
   const t = thickness;
   const parts: Part[] = [];
-  parts.push(part('concrete', [x0, 0, z0], [w, height, t])); // north
-  parts.push(part('concrete', [x0, 0, z0 + t], [t, height, d - 2 * t])); // west
-  parts.push(part('concrete', [x0 + w - t, 0, z0 + t], [t, height, d - 2 * t])); // east
+  parts.push(part(material, [x0, 0, z0], [w, height, t])); // north
+  parts.push(part(material, [x0, 0, z0 + t], [t, height, d - 2 * t])); // west
+  parts.push(part(material, [x0 + w - t, 0, z0 + t], [t, height, d - 2 * t])); // east
   // south with optional gate opening
   const gapW = withGate ? GATE_WIDTH : 0;
   const gapX = x0 + Math.floor((w - gapW) / 2);
-  parts.push(part('concrete', [x0, 0, z0 + d - t], [gapX - x0, height, t]));
-  parts.push(part('concrete', [gapX + gapW, 0, z0 + d - t], [x0 + w - gapX - gapW, height, t]));
+  parts.push(part(material, [x0, 0, z0 + d - t], [gapX - x0, height, t]));
+  parts.push(part(material, [gapX + gapW, 0, z0 + d - t], [x0 + w - gapX - gapW, height, t]));
   const notes = [
     `Perimeter wall is ${height} blocks high — 7+ is the proven minimum bots cannot climb or leap.`,
-    'Concrete resists both melee bots and the 1.0 fire system.',
   ];
+  if (material === 'wood') {
+    notes.push('Wood is what you can afford early — upgrade to concrete before raid level 4: Tapebots and the 1.0 fire system wreck wooden walls.');
+  } else {
+    notes.push('Concrete resists both melee bots and the 1.0 fire system.');
+  }
   if (t > 1) notes.push('Double-thick walls for raid level 7+: Farmbots hit for 35 and break thin walls.');
   const wiring: string[] = [];
   if (withGate) {
-    parts.push(part('metal', [gapX, 0, z0 + d - t], [gapW, GATE_WIDTH, 1])); // gate door
-    parts.push(part('piston', [gapX, GATE_WIDTH, z0 + d - t], [1, 1, 1]));
-    parts.push(part('piston', [gapX + gapW - 1, GATE_WIDTH, z0 + d - t], [1, 1, 1]));
-    wiring.push('Gate: wire a Switch inside the wall to both Pistons; pistons lift the metal gate door.');
+    if (gateStyle === 'swing') {
+      parts.push(part('wood', [gapX, 0, z0 + d - t], [gapW - 1, 5, 1])); // swing door
+      parts.push(part('bearing', [gapX + gapW - 1, 2, z0 + d - t + 0.25], [1, 1, 0.5], 'x'));
+      notes.push('Swing gate: one Bearing hinges the wooden door — a single scrapped bearing is all it costs. Lock it by placing a block behind it at night.');
+    } else {
+      parts.push(part('metal', [gapX, 0, z0 + d - t], [gapW, GATE_WIDTH, 1])); // gate door
+      parts.push(part('piston', [gapX, GATE_WIDTH, z0 + d - t], [1, 1, 1]));
+      parts.push(part('piston', [gapX + gapW - 1, GATE_WIDTH, z0 + d - t], [1, 1, 1]));
+      wiring.push('Gate: wire a Switch inside the wall to both Pistons; pistons lift the metal gate door.');
+    }
   }
   return { parts, notes, wiring };
 }
 
-/** Ring of upright drills one block outside the wall. */
-export function drillMoat(layout: WallLayout): ModuleOutput {
-  const { x0, z0, w, d } = layout;
+/**
+ * Kill funnel outside the gate — the community meta: leave one way in and line
+ * it with a handful of drills, instead of an expensive full-perimeter ring.
+ */
+export function gateFunnel(layout: WallLayout, material: WallMaterial): ModuleOutput {
+  const { x0, z0, w, d, height } = layout;
+  const gapX = x0 + Math.floor((w - GATE_WIDTH) / 2);
+  const zOut = z0 + d; // just outside the south wall
+  const funnelLen = 5;
+  const wallH = Math.min(height, 5);
   const parts: Part[] = [];
-  const ring = 2; // moat sits 2 blocks off the wall face
-  const mx0 = x0 - ring;
-  const mz0 = z0 - ring;
-  const mw = w + ring * 2;
-  const md = d + ring * 2;
-  const step = 2;
-  for (let x = mx0; x < mx0 + mw; x += step) {
-    parts.push(part('drill', [x, 0, mz0], [1, 1, 1]));
-    parts.push(part('drill', [x, 0, mz0 + md - 1], [1, 1, 1]));
+  // corridor walls flanking the gate approach
+  parts.push(part(material, [gapX - 1, 0, zOut], [1, wallH, funnelLen]));
+  parts.push(part(material, [gapX + GATE_WIDTH, 0, zOut], [1, wallH, funnelLen]));
+  // two rows of drills across the corridor floor
+  for (let dx = 0; dx < GATE_WIDTH; dx++) {
+    parts.push(part('drill', [gapX + dx, 0, zOut + 1], [1, 1, 1]));
+    parts.push(part('drill', [gapX + dx, 0, zOut + 3], [1, 1, 1]));
   }
-  for (let z = mz0 + step; z < mz0 + md - 1; z += step) {
-    parts.push(part('drill', [mx0, 0, z], [1, 1, 1]));
-    parts.push(part('drill', [mx0 + mw - 1, 0, z], [1, 1, 1]));
-  }
-  parts.push(part('controller', [x0 + 1, 0, z0 - 1], [1, 1, 1]));
+  parts.push(part('controller', [gapX - 1, 0, zOut - 1], [1, 1, 1]));
   return {
     parts,
-    wiring: ['Moat: wire all Drills to one Controller (loop mode) with a Switch — spinning drills shred approaching bots at no ammo cost.'],
-    notes: ['Leave the gate approach clear of drills so you can drive out; bots path toward crops and hit the drill ring first.'],
+    wiring: [
+      `Funnel: wire the ${GATE_WIDTH * 2} corridor Drills to one Controller (loop mode) with a Switch — bots path through the only opening and shred themselves.`,
+    ],
+    notes: [
+      'The kill funnel is the cheap meta: bots path toward your crops through the one gap you leave, so a handful of drills does the work of a full moat.',
+    ],
   };
 }
 

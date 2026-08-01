@@ -16,7 +16,9 @@ export function parsePrompt(prompt: string): BuildSpec {
 
   const defenses = type !== 'vehicle' && (DEFENSE_WORDS.test(p) || type === 'base');
 
-  let raidLevel = 5;
+  const starter = /\b(starter|beginner|early[- ]?game|cheap|budget)\b/.test(p);
+
+  let raidLevel = starter ? 2 : 5;
   const levelMatch = p.match(/(?:raid\s*)?(?:level|tier|lvl)\s*(\d{1,2})/);
   if (levelMatch) raidLevel = Math.min(10, Math.max(1, parseInt(levelMatch[1], 10)));
 
@@ -27,7 +29,7 @@ export function parsePrompt(prompt: string): BuildSpec {
   const features: Feature[] = [];
   if (defenses) {
     features.push('gate');
-    if (/\bmoat\b/.test(p) || /\bdrill/.test(p) || raidLevel >= 4) features.push('moat');
+    if (/\bmoat\b/.test(p) || /\bdrill/.test(p) || raidLevel >= 5) features.push('moat');
     if (/\bcrusher/.test(p) || raidLevel >= 7) features.push('crushers');
   }
 
