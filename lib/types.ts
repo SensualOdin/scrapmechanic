@@ -13,6 +13,8 @@ export interface BuildSpec {
 
 export type PartShape = 'block' | 'cylinder';
 
+export type PartCategory = 'material' | 'farming' | 'mechanical' | 'logic';
+
 export interface CatalogEntry {
   id: string;
   name: string;
@@ -20,6 +22,9 @@ export interface CatalogEntry {
   shape: PartShape;
   /** true when BOM counts individual blocks (sx*sy*sz), false for single components */
   countBlocks: boolean;
+  category: PartCategory;
+  /** one-line description shown when the part is clicked in the viewer */
+  blurb: string;
 }
 
 export interface Part {

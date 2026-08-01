@@ -4,7 +4,8 @@ import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { parsePrompt, describeSpec } from '@/lib/parser';
 import { compose } from '@/lib/composer';
-import type { GeneratedBuild } from '@/lib/types';
+import { catalog, CATEGORY_LABELS } from '@/lib/catalog';
+import type { GeneratedBuild, PartCategory } from '@/lib/types';
 
 const Viewer3D = dynamic(() => import('@/components/Viewer3D'), { ssr: false });
 
@@ -104,14 +105,37 @@ export default function Home() {
             </nav>
 
             {tab === 'parts' && (
-              <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800 text-sm">
-                {build.bom.map((line) => (
-                  <li key={line.catalogId} className="flex justify-between px-3 py-2">
-                    <span>{line.name}</span>
-                    <span className="font-mono text-zinc-400">×{line.count}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex flex-col gap-3">
+                {(Object.keys(CATEGORY_LABELS) as PartCategory[])
+                  .map((cat) => ({
+                    cat,
+                    lines: build.bom.filter((l) => catalog[l.catalogId].category === cat),
+                  }))
+                  .filter(({ lines }) => lines.length > 0)
+                  .map(({ cat, lines }) => (
+                    <section key={cat}>
+                      <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                        {CATEGORY_LABELS[cat]}
+                      </h3>
+                      <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800 text-sm">
+                        {lines.map((line) => (
+                          <li key={line.catalogId} className="flex items-center gap-2 px-3 py-2">
+                            <span
+                              className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-white/10"
+                              style={{ backgroundColor: catalog[line.catalogId].color }}
+                            />
+                            <span>{line.name}</span>
+                            <span className="ml-auto font-mono text-zinc-400">×{line.count}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                <p className="text-xs text-zinc-500">
+                  Colors match the 3D view — hover any part in the scene to identify it, click
+                  for details.
+                </p>
+              </div>
             )}
             {tab === 'wiring' &&
               (build.wiring.length ? (
