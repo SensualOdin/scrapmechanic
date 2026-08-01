@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Grid, Html, OrbitControls, useCursor } from '@react-three/drei';
 import type { GeneratedBuild, Part } from '@/lib/types';
@@ -93,10 +93,13 @@ export default function Viewer3D({ build }: { build: GeneratedBuild | null }) {
   const [showLabels, setShowLabels] = useState(true);
   useCursor(hovered !== null);
 
-  useEffect(() => {
+  // reset selection when a new build is generated (adjust-state-during-render pattern)
+  const [prevBuild, setPrevBuild] = useState(build);
+  if (build !== prevBuild) {
+    setPrevBuild(build);
     setSelected(null);
     setHovered(null);
-  }, [build]);
+  }
 
   // Label the first occurrence of each mechanical/logic part type to avoid clutter
   const labels = useMemo(() => {
