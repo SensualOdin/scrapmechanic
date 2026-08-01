@@ -4,17 +4,38 @@ import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { parsePrompt, describeSpec } from '@/lib/parser';
 import { compose } from '@/lib/composer';
-import { catalog, CATEGORY_LABELS } from '@/lib/catalog';
-import type { GeneratedBuild, PartCategory } from '@/lib/types';
+import { catalog, CATEGORY_LABELS, WIRE_COLORS, WIRE_LABELS } from '@/lib/catalog';
+import type { ConnectionKind, GeneratedBuild, PartCategory, WiringStep } from '@/lib/types';
 
 const Viewer3D = dynamic(() => import('@/components/Viewer3D'), { ssr: false });
 
 const PRESETS = [
   'Farm with base defenses',
   'Raid level 8 mega farm with crushers and moat',
+  'Greenhouse farm with turrets',
+  'Four-leg walker mech',
+  'Underground mining rig',
+  'Windmill',
+  'Guard tower',
   '6-wheel truck with cargo bed',
   'Small starter base',
 ];
+
+/** "Sensor ×4 → Logic Gate" style summary of a wiring step's endpoints. */
+function stepEndpoints(build: GeneratedBuild, step: WiringStep): string {
+  const byId = new Map(build.parts.filter((p) => p.id).map((p) => [p.id as string, p.catalogId]));
+  const side = (ids: string[]) => {
+    const counts = new Map<string, number>();
+    for (const id of ids) {
+      const cid = byId.get(id);
+      if (!cid) continue;
+      const name = catalog[cid].name;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return [...counts.entries()].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(' + ');
+  };
+  return `${side(step.from)} → ${side(step.to)}`;
+}
 
 type Tab = 'parts' | 'wiring' | 'notes';
 
@@ -139,11 +160,43 @@ export default function Home() {
             )}
             {tab === 'wiring' &&
               (build.wiring.length ? (
-                <ol className="list-decimal space-y-2 rounded-lg border border-zinc-800 p-3 pl-8 text-sm text-zinc-300">
-                  {build.wiring.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ol>
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-1 rounded-lg border border-zinc-800 p-3 text-[11px] text-zinc-400">
+                    {(Object.keys(WIRE_LABELS) as ConnectionKind[]).map((k) => (
+                      <span key={k} className="flex items-center gap-2">
+                        <span
+                          className="h-0.5 w-5 rounded-full"
+                          style={{ backgroundColor: WIRE_COLORS[k] }}
+                        />
+                        {WIRE_LABELS[k]}
+                      </span>
+                    ))}
+                    <span className="mt-1 text-zinc-500">
+                      Step numbers match the badges on the wires in the 3D view.
+                    </span>
+                  </div>
+                  <ol className="space-y-2">
+                    {build.wiring.map((w, i) => (
+                      <li
+                        key={`${w.from.join()}-${i}`}
+                        className="rounded-lg border border-zinc-800 p-3 text-sm text-zinc-300"
+                      >
+                        <div className="mb-1 flex items-center gap-2">
+                          <span
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-zinc-950"
+                            style={{ backgroundColor: WIRE_COLORS[w.kind] }}
+                          >
+                            {i + 1}
+                          </span>
+                          <span className="text-xs font-medium text-zinc-200">
+                            {stepEndpoints(build, w)}
+                          </span>
+                        </div>
+                        <p className="text-xs leading-relaxed text-zinc-400">{w.note}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               ) : (
                 <p className="rounded-lg border border-zinc-800 p-3 text-sm text-zinc-500">
                   No logic wiring needed for this build.

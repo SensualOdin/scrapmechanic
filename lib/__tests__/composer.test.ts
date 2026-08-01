@@ -44,7 +44,7 @@ describe('compose', () => {
   it('includes crusher trap and wiring only at raid level 7+', () => {
     const high = compose(parsePrompt('farm with defenses raid level 8'));
     expect(high.parts.some((p) => p.catalogId === 'suspension')).toBe(true);
-    expect(high.wiring.join(' ')).toMatch(/NOR/);
+    expect(high.wiring.map((w) => w.note).join(' ')).toMatch(/NOR/);
 
     const low = compose(parsePrompt('farm with defenses raid level 5'));
     expect(low.parts.some((p) => p.catalogId === 'suspension')).toBe(false);
@@ -62,6 +62,84 @@ describe('compose', () => {
     expect(wheels?.count).toBe(4);
     const beams = build.bom.find((l) => l.catalogId === 'beam');
     expect(beams && beams.count).toBeGreaterThan(4); // counted by volume
+  });
+
+  it('every wiring endpoint resolves to a real part with a unique id', () => {
+    for (const prompt of [
+      'raid level 8 farm with crushers moat and turrets',
+      '6 wheel truck',
+      'walker mech',
+      'windmill',
+      'guard tower',
+      'underground mining rig',
+    ]) {
+      const build = compose(parsePrompt(prompt));
+      const ids = build.parts.map((p) => p.id).filter((id): id is string => !!id);
+      expect(new Set(ids).size, `duplicate part ids in "${prompt}"`).toBe(ids.length);
+      const idSet = new Set(ids);
+      for (const step of build.wiring) {
+        for (const id of [...step.from, ...step.to]) {
+          expect(idSet.has(id), `"${prompt}" wiring references missing part ${id}`).toBe(true);
+        }
+      }
+      // connections fully cover the wiring fan-in × fan-out
+      const expected = build.wiring.reduce((n, w) => n + w.from.length * w.to.length, 0);
+      expect(build.connections.length, prompt).toBe(expected);
+    }
+  });
+
+  it('vehicle wheel bearings mirror spin by side', () => {
+    const build = compose(parsePrompt('a truck'));
+    const left = build.parts.filter((p) => p.id?.endsWith('-l') && p.catalogId === 'bearing');
+    const right = build.parts.filter((p) => p.id?.endsWith('-r') && p.catalogId === 'bearing');
+    expect(left.length).toBeGreaterThan(0);
+    expect(left.every((p) => p.spin === 'ccw')).toBe(true);
+    expect(right.every((p) => p.spin === 'cw')).toBe(true);
+  });
+
+  it('walker uses a controller drivetrain with four trot-phased hips', () => {
+    const build = compose(parsePrompt('walker mech'));
+    const hips = build.parts.filter((p) => p.id?.startsWith('hip-'));
+    expect(hips).toHaveLength(4);
+    expect(hips.filter((p) => p.spin === 'cw')).toHaveLength(2);
+    expect(hips.filter((p) => p.spin === 'ccw')).toHaveLength(2);
+    expect(build.parts.some((p) => p.catalogId === 'engine')).toBe(false); // controller IS the drivetrain
+    const ctrlStep = build.wiring.find((w) => w.from.includes('walker-ctrl'));
+    expect(ctrlStep?.to).toHaveLength(4);
+  });
+
+  it('windmill sails hang off one powered bearing', () => {
+    const build = compose(parsePrompt('a windmill'));
+    const bearing = build.parts.find((p) => p.id === 'mill-bearing');
+    expect(bearing?.spin).toBeDefined();
+    expect(build.connections).toContainEqual(
+      expect.objectContaining({ from: 'mill-engine', to: 'mill-bearing', kind: 'power' }),
+    );
+  });
+
+  it('greenhouse farms add a glass canopy', () => {
+    const covered = compose(parsePrompt('greenhouse farm with defenses'));
+    expect(covered.spec.covered).toBe(true);
+    expect(covered.parts.some((p) => p.catalogId === 'glass')).toBe(true);
+
+    const open = compose(parsePrompt('farm with defenses'));
+    expect(open.parts.some((p) => p.catalogId === 'glass')).toBe(false);
+  });
+
+  it('turret feature mounts spudguns on the wall at tier 2+', () => {
+    const build = compose(parsePrompt('farm with turret defenses raid level 6'));
+    expect(build.parts.filter((p) => p.catalogId === 'spudgun').length).toBeGreaterThan(0);
+
+    const starter = compose(parsePrompt('small starter farm with turret defenses'));
+    expect(starter.parts.some((p) => p.catalogId === 'spudgun')).toBe(false);
+  });
+
+  it('mining rig rides sticky wheels with counter-rotating plasma drills', () => {
+    const build = compose(parsePrompt('underground mining rig'));
+    expect(build.parts.filter((p) => p.catalogId === 'stickywheel')).toHaveLength(6);
+    const drills = build.parts.filter((p) => p.catalogId === 'plasmadrill');
+    expect(drills).toHaveLength(2);
+    expect(new Set(drills.map((d) => d.spin)).size).toBe(2); // counter-rotating
   });
 
   it('farm crops sit above their soil plots', () => {

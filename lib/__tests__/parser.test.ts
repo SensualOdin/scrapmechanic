@@ -39,4 +39,26 @@ describe('parsePrompt', () => {
   it('falls back to base for unknown prompts', () => {
     expect(parsePrompt('something something').type).toBe('base');
   });
+
+  it('recognizes the creative build types', () => {
+    expect(parsePrompt('a windmill for my farm').type).toBe('windmill');
+    expect(parsePrompt('four leg walker mech').type).toBe('walker');
+    expect(parsePrompt('underground mining rig').type).toBe('miner');
+    expect(parsePrompt('mining truck').type).toBe('miner'); // miner outranks vehicle
+    expect(parsePrompt('guard tower').type).toBe('turret');
+  });
+
+  it('greenhouse marks a farm as covered', () => {
+    const spec = parsePrompt('greenhouse with defenses');
+    expect(spec.type).toBe('farm');
+    expect(spec.covered).toBe(true);
+    expect(parsePrompt('farm with defenses').covered).toBeUndefined();
+  });
+
+  it('adds the turrets feature from keywords or raid level 6+', () => {
+    expect(parsePrompt('farm defended by spudgun turrets').features).toContain('turrets');
+    expect(parsePrompt('greenhouse farm with turrets').defenses).toBe(true); // plural alone implies defenses
+    expect(parsePrompt('farm with defenses raid level 6').features).toContain('turrets');
+    expect(parsePrompt('farm with defenses raid level 4').features).not.toContain('turrets');
+  });
 });
